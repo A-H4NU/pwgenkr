@@ -1,0 +1,13 @@
+[package]
+name = "pwgenkr-train"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Offline corpus trainer for pwgenkr Order-2 Jamo Markov tables"
+
+[dependencies]
+pwgenkr-core.workspace = true
+indicatif.workspace = true
+clap.workspace = true
+rand.workspace = true

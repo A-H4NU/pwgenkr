@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/pwgenkr-core", "crates/pwgenkr-train", "crates/pwgenkr-cli"]
+
+[workspace.dependencies]
+pwgenkr-core = { path = "crates/pwgenkr-core" }
+rand = "0.10"
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+indicatif = "0.18"
+clap = { version = "4", features = ["derive"] }
+zeroize = { version = "1", features = ["derive"] }
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/A-H4NU/pwgenkr"
+description = "Pronounceable Korean password generator backed by an Order-2 Jamo Markov model"

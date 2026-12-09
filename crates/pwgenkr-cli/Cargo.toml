@@ -1,0 +1,15 @@
+[package]
+name = "pwgenkr-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "CLI for generating pronounceable Korean passwords"
+
+[[bin]]
+name = "pwgenkr"
+path = "src/main.rs"
+
+[dependencies]
+pwgenkr-core.workspace = true
+clap.workspace = true
