@@ -12,11 +12,20 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Git default object format to SHA-256
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v4
+
+      - name: Restore default Git object format for external dependencies
+        run: git config --global --unset init.defaultObjectFormat
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+
       - uses: Swatinem/rust-cache@v2
+
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
