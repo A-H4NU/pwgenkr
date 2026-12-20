@@ -61,6 +61,9 @@ pwgenkr -y --symbols-level 1 3
 
 # 두벌식 QWERTY ASCII만 출력(-q)
 pwgenkr -b 75 -q -n -y
+
+# 표준 입력 첫 줄(한글 음절·숫자·ASCII 특수문자)을 두벌식 QWERTY로 변환 (다른 옵션과 병용 불가)
+echo '가나다1!' | pwgenkr --convert-to-qwerty
 ```
 
 ### 보안 상 주의점

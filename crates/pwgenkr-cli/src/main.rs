@@ -1,5 +1,8 @@
 use clap::Parser;
-use pwgenkr_core::{GenerateOptions, ModelError, RuntimeModel, SymbolLevel};
+use pwgenkr_core::{GenerateOptions, RuntimeModel, SymbolLevel};
+use std::io::{self, BufRead};
+use std::process::ExitCode;
+use zeroize::Zeroizing;
 
 static MODEL_BYTES: &[u8] = include_bytes!("../../../assets/ko_markov.bin");
 
@@ -30,6 +33,10 @@ struct Args {
     )]
     symbols_level: Option<u8>,
 
+    /// Convert the first line of stdin (Hangul syllables, numerals, symbols) to 2-set QWERTY
+    #[arg(long, exclusive = true)]
+    convert_to_qwerty: bool,
+
     /// Number of passwords to generate
     #[arg(default_value_t = 1)]
     count: usize,
@@ -50,8 +57,28 @@ impl Args {
     }
 }
 
-fn main() -> Result<(), ModelError> {
+fn convert_first_line(
+    mut reader: impl BufRead,
+) -> Result<Option<Zeroizing<String>>, Box<dyn std::error::Error>> {
+    let mut line = Zeroizing::new(String::new());
+    if reader.read_line(&mut line)? == 0 {
+        return Ok(None);
+    }
+    let stripped = line.strip_suffix('\n').unwrap_or(&line);
+    let stripped = stripped.strip_suffix('\r').unwrap_or(stripped);
+    Ok(Some(pwgenkr_core::convert_to_qwerty(stripped)?))
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+
+    if args.convert_to_qwerty {
+        if let Some(converted) = convert_first_line(io::stdin().lock())? {
+            println!("{}", *converted);
+        }
+        return Ok(());
+    }
+
     let model = RuntimeModel::from_bytes(MODEL_BYTES)?;
     let options = args.to_options();
 
@@ -67,6 +94,15 @@ fn main() -> Result<(), ModelError> {
     Ok(())
 }
 
+fn main() -> ExitCode {
+    if let Err(err) = run() {
+        eprintln!("error: {err}");
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,6 +115,7 @@ mod tests {
         assert!(!args.qwerty);
         assert!(!args.numerals);
         assert!(!args.symbols);
+        assert!(!args.convert_to_qwerty);
         assert_eq!(args.symbols_level, None);
         assert_eq!(args.to_options(), GenerateOptions::default());
     }
@@ -128,5 +165,55 @@ mod tests {
     #[test]
     fn rejects_out_of_range_symbols_level() {
         assert!(Args::try_parse_from(["pwgenkr", "-y", "--symbols-level", "3"]).is_err());
+    }
+
+    #[test]
+    fn parses_convert_to_qwerty_alone_and_rejects_any_other_option() {
+        let args = Args::try_parse_from(["pwgenkr", "--convert-to-qwerty"]).unwrap();
+        assert!(args.convert_to_qwerty);
+
+        let conflicting: &[&[&str]] = &[
+            &["pwgenkr", "--convert-to-qwerty", "-b", "70"],
+            &["pwgenkr", "--convert-to-qwerty", "-b", "80"],
+            &["pwgenkr", "--convert-to-qwerty", "-q"],
+            &["pwgenkr", "--convert-to-qwerty", "-n"],
+            &["pwgenkr", "--convert-to-qwerty", "-y"],
+            &["pwgenkr", "--convert-to-qwerty", "--symbols-level", "0"],
+            &["pwgenkr", "--convert-to-qwerty", "1"],
+            &["pwgenkr", "--convert-to-qwerty", "3"],
+        ];
+        for argv in conflicting {
+            assert!(
+                Args::try_parse_from(*argv).is_err(),
+                "expected conflict error for {argv:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn convert_first_line_reads_only_first_line_and_validates() {
+        assert_eq!(
+            convert_first_line("가나다1!\n라마바2@\n".as_bytes())
+                .unwrap()
+                .unwrap()
+                .as_str(),
+            "rkskek1!"
+        );
+        assert_eq!(
+            convert_first_line("가나다1!\r\n".as_bytes())
+                .unwrap()
+                .unwrap()
+                .as_str(),
+            "rkskek1!"
+        );
+        assert_eq!(
+            convert_first_line("가7!".as_bytes())
+                .unwrap()
+                .unwrap()
+                .as_str(),
+            "rk7!"
+        );
+        assert!(convert_first_line("".as_bytes()).unwrap().is_none());
+        assert!(convert_first_line("가 나\n".as_bytes()).is_err());
     }
 }

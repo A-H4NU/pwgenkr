@@ -143,52 +143,57 @@ pub fn is_allowed_transition(prev2: Token, prev1: Token, next: Token) -> bool {
 }
 
 fn push_qwerty_2set(l: u8, v: u8, t: u8, out: &mut String) {
-    let cho = match l {
-        0 => 'r',
-        2 => 's',
-        3 => 'e',
-        5 => 'f',
-        6 => 'a',
-        7 => 'q',
-        9 => 't',
-        11 => 'd',
-        12 => 'w',
-        14 => 'c',
-        15 => 'z',
-        16 => 'x',
-        17 => 'v',
-        18 => 'g',
-        _ => unreachable!("validated onset"),
-    };
-    let jung = match v {
-        0 => "k",
-        2 => "i",
-        4 => "j",
-        6 => "u",
-        8 => "h",
-        9 => "hk",
-        12 => "y",
-        13 => "n",
-        14 => "nj",
-        17 => "b",
-        18 => "m",
-        19 => "ml",
-        20 => "l",
-        _ => unreachable!("validated vowel"),
-    };
-    out.push(cho);
-    out.push_str(jung);
-    match t {
-        0 => {}
-        1 => out.push('r'),
-        4 => out.push('s'),
-        7 => out.push('e'),
-        8 => out.push('f'),
-        16 => out.push('a'),
-        17 => out.push('q'),
-        21 => out.push('d'),
-        _ => unreachable!("validated coda"),
+    const ONSETS: [&str; 19] = [
+        "r", "R", "s", "e", "E", "f", "a", "q", "Q", "t", "T", "d", "w", "W", "c", "z", "x", "v",
+        "g",
+    ];
+    const VOWELS: [&str; 21] = [
+        "k", "o", "i", "O", "j", "p", "u", "P", "h", "hk", "ho", "hl", "y", "n", "nj", "np", "nl",
+        "b", "m", "ml", "l",
+    ];
+    const CODAS: [&str; 28] = [
+        "", "r", "R", "rt", "s", "sw", "sg", "e", "f", "fr", "fa", "fq", "ft", "fx", "fv", "fg",
+        "a", "q", "qt", "t", "T", "d", "w", "c", "z", "x", "v", "g",
+    ];
+
+    out.push_str(ONSETS[usize::from(l)]);
+    out.push_str(VOWELS[usize::from(v)]);
+    out.push_str(CODAS[usize::from(t)]);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConvertError {
+    UnsupportedChar(char),
+}
+
+impl fmt::Display for ConvertError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnsupportedChar(c) => {
+                write!(
+                    f,
+                    "unsupported character {:?} (expected Hangul syllables, numerals, or ASCII symbols)",
+                    c
+                )
+            }
+        }
     }
+}
+
+impl std::error::Error for ConvertError {}
+
+pub fn convert_to_qwerty(input: &str) -> Result<Zeroizing<String>, ConvertError> {
+    let mut out = Zeroizing::new(String::with_capacity(input.len() * 2));
+    for c in input.chars() {
+        if let Some((l, v, t)) = decompose_hangul(c) {
+            push_qwerty_2set(l, v, t, &mut out);
+        } else if c.is_ascii_digit() || (c.is_ascii() && SYMBOLS_FULL.contains(&(c as u8))) {
+            out.push(c);
+        } else {
+            return Err(ConvertError::UnsupportedChar(c));
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1081,5 +1086,65 @@ mod tests {
             (mean_y - expected_y).abs() < 0.03,
             "mean_y={mean_y} vs expected={expected_y}"
         );
+    }
+
+    #[test]
+    fn convert_to_qwerty_handles_all_hangul_numerals_and_symbols() {
+        assert_eq!(convert_to_qwerty("").unwrap().as_str(), "");
+        assert_eq!(convert_to_qwerty("가나다1!").unwrap().as_str(), "rkskek1!");
+        assert_eq!(
+            convert_to_qwerty("쌍둥이닭값삶괜없앉많짧9~")
+                .unwrap()
+                .as_str(),
+            "TkdenddlekfrrkqttkfarhosdjqtdkswaksgWkfq9~"
+        );
+        for cp in 0xAC00u32..=0xD7A3 {
+            let s = char::from_u32(cp).unwrap().to_string();
+            let converted = convert_to_qwerty(&s).unwrap();
+            assert!(!converted.is_empty());
+            assert!(converted.chars().all(|c| c.is_ascii_alphabetic()));
+        }
+        // All digits and full ASCII symbols pass through verbatim
+        let passthrough = format!(
+            "{}{}",
+            std::str::from_utf8(DIGITS).unwrap(),
+            std::str::from_utf8(SYMBOLS_FULL).unwrap()
+        );
+        assert_eq!(
+            convert_to_qwerty(&passthrough).unwrap().as_str(),
+            passthrough
+        );
+    }
+
+    #[test]
+    fn convert_to_qwerty_rejects_unsupported_chars() {
+        for bad in ["가 나", "abc", "가ㄱ나", "가😀나", "\t"] {
+            assert!(
+                convert_to_qwerty(bad).is_err(),
+                "expected error for {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn convert_to_qwerty_matches_generated_qwerty() {
+        let model = synthetic_model();
+        let mut rng = StdRng::seed_from_u64(0xfeed_face);
+        for options in [
+            GenerateOptions::default(),
+            GenerateOptions {
+                numerals: true,
+                symbols: None,
+            },
+            GenerateOptions {
+                numerals: true,
+                symbols: Some(SymbolLevel::Full),
+            },
+        ] {
+            for _ in 0..30 {
+                let pw = model.generate_with_options_and_rng(70.0, options, &mut rng);
+                assert_eq!(convert_to_qwerty(&pw.hangul).unwrap().as_str(), pw.qwerty);
+            }
+        }
     }
 }
