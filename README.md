@@ -8,9 +8,12 @@
 ## 설계 및 암호학적 성질
 
 * **2차 자모 스트림 모델:** 한글 음절을 초성, 중성, 종성 세 종류 토큰의 조합으로 보고 미리 학습된 모델(간단한 Markov 체인)이 마지막 두 개의 토큰으로부터 다음 토큰을 샘플링합니다.
+
 * **엔트로피 기반 길이 결정:** 매 단계마다 선택된 transition의 surprisal $I(x_j\mid s)=\log_2(W/w_j)$를 누적하며, 완전한 음절 경계에서 목표 엔트로피 이상에 도달하면 생성을 종료합니다. 토큰 스트림에서 한글 음절로의 대응이 injective하고 종료 조건이 prefix-free tree를 형성하므로, 생성되는 모든 비밀번호는 다음 성질을 만족합니다.
 
 $$H_\infty=-\log_2\left(\max_w P(w)\right)\ge B$$
+
+* **음절 경계 숫자/특수문자 삽입 (`-n`, `-y`):** 숫자(`-n`)나 특수문자(`-y`) 옵션을 활성화하면 생성된 $m$개 음절의 $m+1$개 경계에 문자를 삽입합니다. 최악 surprisal $E_{\min}(m)$을 목표 엔트로피 $B$에 합산하여 $H_\infty \ge B$를 정확히 보장합니다.
 
 * **음운 변동 방지 규칙:** 발음과 표기가 일치하도록 자모와 음절 경계에 다음 제약을 적용합니다.
   * 초성: 기본 자음 14개 (`ㄱ, ㄴ, ㄷ, ㄹ, ㅁ, ㅂ, ㅅ, ㅇ, ㅈ, ㅊ, ㅋ, ㅌ, ㅍ, ㅎ`)
@@ -44,19 +47,25 @@ cargo install --path crates/pwgenkr-cli
 ### 비빌번호 생성
 
 ```bash
-# 최소 70 bits min-entropy를 만족하는 한글 password 5개 생성 (기본값)
+# 최소 70 bits min-entropy를 만족하는 한글 password 1개 생성 (기본값)
 pwgenkr
 
-# Target min-entropy(-b) 및 생성 개수(-n) 지정
-pwgenkr -b 80 -n 3
+# Target min-entropy(-b) 및 생성 개수(마지막 위치 인자) 지정
+pwgenkr -b 80 3
+
+# 숫자(-n) 및 특수문자(-y)를 각각 최소 1개 이상 포함
+pwgenkr -n -y 3
+
+# 특수문자 집합 단계 지정 (--symbols-level: 0=기본 13자, 1=확장 26자, 2=전체 ASCII 특수문자 32자)
+pwgenkr -y --symbols-level 1 3
 
 # 두벌식 QWERTY ASCII만 출력(-q)
-pwgenkr -b 75 -q
+pwgenkr -b 75 -q -n -y
 ```
 
 ### 보안 상 주의점
 
-* 만약 비밀번호의 사용처가 숫자나 특수문자를 요구할 경우, 생성된 비밀번호 끝에 정적인 문자열을 붙여도 됩니다. (e.g. `가나다라1!`)
+* 비밀번호 사용처가 숫자나 특수문자를 요구할 경우 `-n`, `-y`(및 `--symbols-level`) 옵션을 사용하거나, 생성된 비밀번호 끝에 정적인 문자열을 붙여도 됩니다. (e.g. `가나다라1!`)
 
 * 다음과 같은 행동은 생성된 비밀번호를 덜 안전하게 합니다.
   * 비밀번호를 여러 개 생성하고 그 중에 외우기 쉬운 비밀번호를 골라 쓰는 행위
@@ -67,13 +76,13 @@ pwgenkr -b 75 -q
 
 ```bash
 # Wayland의 경우
-pwgenkr -b 80 -n 1 | tr -d '\n' | wl-copy
+pwgenkr -b 80 | tr -d '\n' | wl-copy
 
 # X11의 경우
-pwgenkr -b 80 -n 1 | tr -d '\n' | xclip -selection clipboard
+pwgenkr -b 80 | tr -d '\n' | xclip -selection clipboard
 
 # less로 pipe해서 외우기
-pwgenkr -b 80 -n 1 | less
+pwgenkr -b 80 | less
 ```
 
 ## 커스텀 모델
