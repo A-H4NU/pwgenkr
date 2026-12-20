@@ -8,7 +8,14 @@ rand = "0.10"
 serde = { version = "1", features = ["derive"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 indicatif = "0.18"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", default-features = false, features = [
+    "std",
+    "color",
+    "derive",
+    "help",
+    "usage",
+    "error-context",
+] }
 zeroize = { version = "1", features = ["derive"] }
 
 [workspace.package]
@@ -17,3 +24,10 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/A-H4NU/pwgenkr"
 description = "Pronounceable Korean password generator backed by an Order-2 Jamo Markov model"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
